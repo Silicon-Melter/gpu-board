@@ -81,7 +81,7 @@
     const stray = plans.filter((p) => !owner(p));
     if (!projects.length && !plans.length) return `<p class="pj-none">No roadmap yet. Push a roadmap.json to the branch "roadmap" of agent-board.</p>`;
     return `${road.here ? `<p class="pj-here"><b>Where we are:</b> ${esc(road.here)}</p>` : ""}
-      ${road.updated ? `<p class="pj-asof">Roadmap kept by hand, last changed ${esc(road.updated)}. Agent work is live.</p>` : ""}
+      ${road.updated ? `<p class="pj-asof">Roadmap built from each project's own file and its pull requests; last changed ${esc(road.updated)}. Agent work is live.</p>` : ""}
       ${moves(road, plans, owner)}
       <div class="pj-legend" aria-label="Legend"><span><span class="pj-dots">${dot("done")}</span>Step done</span><span><span class="pj-dots">${dot("you")}</span>Waiting on you</span>
         <span><span class="pj-dots">${dot("run")}</span>Running</span><span><span class="pj-dots">${dot("next")}</span>Next</span><span><span class="pj-dots">${dot("later")}</span>Later</span></div>
