@@ -725,6 +725,7 @@ button.status:hover { border-color: currentColor; }
         '<div class="lane-head"><div><h3>' + esc(m.name || m.id) + '</h3><div class="lane-sub mono">' + esc(m.id) + (m.spec ? " · " + esc(m.spec) : "") + "</div></div>" +
         '<button type="button" class="status ' + esc(m.status) + '" data-act="toggle" data-id="' + esc(m.id) + '" title="Click to switch">' + (m.status === "available" ? "Available" : "On hold") + "</button>" +
         (m.note ? '<div class="lane-note">' + esc(m.note) + "</div>" : "") +
+        Plans.workers((S.states[m.id] || {}).workers) +
         '<div class="lane-tools">' + reading(m) + '<button type="button" class="btn link" data-act="collapse-all" data-id="' + esc(m.id) + '">' + (allClosed ? "Expand all" : "Collapse all") + "</button></div>" +
         "</div>" +
         '<div class="cols"><span></span><span>Component</span><span>Temp</span><span>Use</span><span>Memory</span></div>' +

@@ -287,6 +287,8 @@
   .pl-btn { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
   .pl-btn:hover { filter: brightness(1.1); }
   .pl-btn-2 { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .pl-workers { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 13.5px; color: var(--muted); }
+  .pl-workers b { color: var(--ink); font-weight: 700; } .pl-wk i { font-style: normal; font-weight: 700; } .pl-wk.pl-no { font-weight: 600; }
   .pl-btn-warn { background: var(--bad, #b42318); color: var(--surface, #fff); }
   .pl-ctl { margin-top: 4px; } .pl-stop, .pl-back { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; font-weight: 600; }
   .pl-stop[hidden], .pl-back[hidden], .pl-ctl .pl-btn[hidden] { display: none; }
@@ -319,5 +321,16 @@
   .pl-none { color: var(--muted); }
   @media (max-width: 560px) { .pl-line { gap: 8px 16px; } .pl-stage + .pl-stage::before { display: none; } .pl-plan { padding: 14px 14px 10px; } }`;
 
-  root.Plans = { render, strip, summary, bind, badge, css };
+  // Whether workers can run on a machine (board-sync publishes it from `board-plan health`): one short line for the
+  // machine's card. Each item has a mark and a word, and a problem carries what to do about it.
+  function workers(w) {
+    if (!w || typeof w !== "object") return "";
+    const NAME = { claude: "Claude", codex: "Codex", docker: "Docker" };
+    const items = Object.keys(NAME).filter((k) => w[k] && typeof w[k] === "object").map((k) => {
+      const ok = !!w[k].ok;
+      return `<span class="pl-wk ${ok ? "pl-ok" : "pl-no"}" title="${esc(w[k].note || "")}"><i aria-hidden="true">${ok ? "✓" : "✗"}</i> ${NAME[k]}${ok ? "" : `: ${esc(w[k].note || "not working")}`}</span>`;
+    });
+    return items.length ? `<div class="pl-workers" data-workers-ok="${items.length && !/pl-no/.test(items.join("")) ? "yes" : "no"}"><b>Workers</b> ${items.join(" ")}</div>` : "";
+  }
+  root.Plans = { render, strip, summary, bind, badge, workers, css };
 })(typeof window !== "undefined" ? window : globalThis);
