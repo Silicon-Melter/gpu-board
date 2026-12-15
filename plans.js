@@ -129,9 +129,23 @@
     if (step.kind === "cmd" && t.exit != null) out.push([!!t.ok, `Exit ${t.exit}`]);
     return out.map(([ok, text]) => `<li class="${ok ? "pl-ok" : "pl-no"}">${ok ? "✓" : "✗"} ${esc(text)}</li>`).join("");
   }
+  // What a plan used, per worker: tokens the workers reported themselves, and Claude Code's list-price figure where
+  // it gives one (on a subscription that is a measure of size, not a bill).
+  const kilo = (n) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+  function usage(st) {
+    const by = {};
+    (st.steps || []).forEach((s) => (s.tries || []).forEach((t) => {
+      const u = t.usage || {};
+      if (!u.tokens) return;
+      const w = by[s.worker || "?"] || (by[s.worker || "?"] = { tokens: 0, usd: 0 });
+      w.tokens += u.tokens; w.usd += u.usd || 0;
+    }));
+    return Object.keys(by).sort().map((w) => `${w} ${kilo(by[w].tokens)} tokens${by[w].usd ? ` ($${by[w].usd.toFixed(2)} at list price)` : ""}`).join(", ");
+  }
   function stepRow(step) {
     const tries = step.tries || [], time = tries.reduce((a, t) => a + (t.seconds || 0), 0);
-    const meta = [step.worker, tries.length ? `${tries.length} ${tries.length === 1 ? "try" : "tries"}` : "", tries.length ? secs(time) : ""].filter(Boolean).join(" · ");
+    const tok = tries.reduce((a, t) => a + ((t.usage || {}).tokens || 0), 0);
+    const meta = [step.worker, tries.length ? `${tries.length} ${tries.length === 1 ? "try" : "tries"}` : "", tries.length ? secs(time) : "", tok ? `${kilo(tok)} tokens` : ""].filter(Boolean).join(" · ");
     return `<li><b>${esc(LONG[step.kind] || step.kind)}</b> <span class="pl-meta">${esc((STEP[step.status] || [step.status])[0])}${meta ? " · " + esc(meta) : ""}</span>
       <ul class="pl-checks">${checks(step)}</ul>${step.status === "question" && step.question ? `<div class="pl-ask">Asks: ${esc(step.question)}</div>` : ""}</li>`;
   }
@@ -142,6 +156,7 @@
     const events = (st.events || []).slice(-3).map((e) => `<li><span class="pl-mono">${esc(String(e.at || "").slice(11, 16))}</span> ${esc(e.text)}</li>`).join("");
     const how = `<ol class="pl-rows">${steps.map(stepRow).join("")}</ol>
       <p class="pl-meta">Plan <span class="pl-mono">${esc(st.plan)}</span> · ${done} of ${steps.length} steps done · lead turns: ${esc(st.lead_turns ?? 0)}</p>
+      ${usage(st) ? `<p class="pl-meta pl-used">Used: ${esc(usage(st))}</p>` : ""}
       ${events ? `<ul class="pl-events">${events}</ul>` : ""}`;
     const fold = (title, body) => `<details class="pl-fold"><summary>${esc(title)}</summary>${body}</details>`;
     // What the owner most likely wants is shown directly inside the fold; the rest is one click further.
