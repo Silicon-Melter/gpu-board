@@ -4,7 +4,8 @@
    the roadmap plus plans that need an OK or a merge), then each project with its progress, its current and next step,
    the agent work inside it (plan cards from Plans.render) and a folded list of all its steps.
    roadmap.json: { updated, here, moves: [{what, why, link, url, project}],
-                   projects: [{name, code, hue, goal, repos: [...], closed, steps: [[status, what, note], ...]}] }
+                   projects: [{name, code, hue, goal, repos: [...], closed, stale, steps: [[status, what, note], ...]}] }
+   It is built by tools/board-roadmap; `stale` is its sentence for a list that has fallen behind its repository.
    Step status: done | run | next | you | later. A plan belongs to the project that lists the plan's repository.
    Tested in headless Chrome by tools/test_projects_view.py. */
 (function (root) {
@@ -23,7 +24,7 @@
     plans.forEach((p) => {
       const t = owner(p), go = `<a href="#${anchor(p)}">Go to the plan →</a>`;
       if (p.status === "waiting_ok") out.push([t, "Plan", "Give your OK: " + (p.title || p.plan), "It needs a lot of compute, so it has not started.", go]);
-      else if (p.status === "done" && safeUrl(p.pr_url)) out.push([t, "Plan", "Read the report and merge: " + (p.title || p.plan), "Its checks passed.", go]);
+      else if (p.status === "done" && safeUrl(p.pr_url) && p.pr_state !== "merged" && p.pr_state !== "closed") out.push([t, "Plan", "Read the report and merge: " + (p.title || p.plan), "Its checks passed.", go]);
     });
     (road.moves || []).forEach((m) => {
       const t = (road.projects || []).find((x) => x.code === m.project), u = safeUrl(m.url);
@@ -60,6 +61,7 @@
       <div class="pj-head"><h3>${badge(t)}<span>${esc(t.name)}</span></h3>
         <div class="pj-prog"><span class="pj-dots" role="img" aria-label="${done} of ${steps.length} steps done">${steps.map((s) => dot(s[0])).join("")}</span>
           <span class="pj-count">${done} of ${steps.length} steps done</span></div>${nowThen(t)}</div>
+      ${t.stale ? `<p class="pj-stale" role="note"><i aria-hidden="true">!</i> ${esc(t.stale)}</p>` : ""}
       ${t.closed && !mine.length ? "" : work(mine)}
       <details class="pj-steps"><summary>All ${steps.length} steps of this project</summary>
         ${t.goal ? `<p class="pj-goal">Goal: ${esc(t.goal)}</p>` : ""}
@@ -73,7 +75,7 @@
     plans = Array.isArray(plans) ? plans : [];
     const projects = Array.isArray(road.projects) ? road.projects : [];
     const owner = (p) => projects.find((t) => (t.repos || []).includes(repoOf(p)));
-    const rank = (t) => (t.closed ? 3 : (t.steps || []).some((s) => s[0] === "you") || plans.some((p) => owner(p) === t && (p.status === "waiting_ok" || (p.status === "done" && safeUrl(p.pr_url)))) ? 0
+    const rank = (t) => (t.closed ? 3 : (t.steps || []).some((s) => s[0] === "you") || plans.some((p) => owner(p) === t && (p.status === "waiting_ok" || (p.status === "done" && safeUrl(p.pr_url) && p.pr_state !== "merged" && p.pr_state !== "closed"))) ? 0
       : (t.steps || []).some((s) => s[0] === "run") || plans.some((p) => owner(p) === t && p.status === "running") ? 1 : 2);
     const order = projects.map((t, i) => [rank(t), i, t]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
     const stray = plans.filter((p) => !owner(p));
@@ -123,7 +125,9 @@
   .pj-work .pl-strip { font-size: 14.5px; margin-bottom: 12px; } .pj-work .pl-plan { margin-bottom: 10px; } .pj-work .pl-plan:target { outline: 3px solid var(--accent); outline-offset: 2px; }
   .pj-steps { border-top: 1px solid var(--line); } .pj-steps > summary { cursor: pointer; padding: 10px 18px; font-weight: 600; color: var(--accent); }
   .pj-steps > summary:focus-visible, .pj-moves a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-  .pj-goal { color: var(--muted); font-size: 15px; margin: 0 18px 8px; } .pj-steps ol { list-style: none; margin: 0; padding: 0 18px 14px; }
+  .pj-goal { color: var(--muted); font-size: 15px; margin: 0 18px 8px; }
+  .pj-stale { margin: 0 18px 10px; padding: 8px 12px; border-radius: 8px; background: var(--queue-bg, #fff4d6); color: var(--ink); font-size: 14.5px; font-weight: 600; }
+  .pj-stale i { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; background: var(--queue, #8a5a00); color: var(--surface, #fff); font-style: normal; font-size: .85em; margin-right: 6px; } .pj-steps ol { list-style: none; margin: 0; padding: 0 18px 14px; }
   .pj-steps li { display: grid; grid-template-columns: 22px 120px minmax(0, 1fr); gap: 2px 8px; align-items: baseline; padding: 5px 0; font-size: 15px; }
   .pj-steps li .pj-dots { align-self: center; } .pj-st { color: var(--muted); font-size: 13.5px; } .pj-is-you .pj-st { color: var(--queue); font-weight: 700; }
   .pj-steps li small { color: var(--muted); font-size: 14px; }

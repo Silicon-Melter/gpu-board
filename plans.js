@@ -23,7 +23,8 @@
 
   function group(st) {
     if (st.status === "waiting_ok") return "ok";
-    if (st.status === "done") return safeUrl(st.pr_url) ? "merge" : "done";
+    // A finished plan waits for the owner only while its pull request is open; merged or closed, it is simply finished.
+    if (st.status === "done") return safeUrl(st.pr_url) && st.pr_state !== "merged" && st.pr_state !== "closed" ? "merge" : "done";
     if (st.status === "needs_lead") return (st.steps || []).some((s) => s.status === "failed") ? "stopped" : "lead";
     return st.status === "running" ? "running" : st.status === "aborted" ? "aborted" : "lead";
   }
