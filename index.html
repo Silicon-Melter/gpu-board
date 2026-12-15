@@ -236,6 +236,11 @@ button.status:hover { border-color: currentColor; }
       <div class="sec-head"><h2 id="calls-h">Needs your call</h2><p>Queued GPU jobs with no decision yet, oldest first.</p></div>
       <div class="call-list" id="calls"></div>
     </section>
+    <section class="plans" id="plans-sec" aria-labelledby="plans-h" hidden>
+      <div class="sec-head"><h2 id="plans-h">Plans</h2><p>Work the agents run through board-plan, by project: what passed, what was stopped, and what needs your OK or your merge.</p></div>
+      <div id="plan-strip"></div>
+      <div id="plans"></div>
+    </section>
     <section class="queue" aria-labelledby="queue-h">
       <div class="sec-head"><h2 id="queue-h">A100 queue</h2><p>From ad-train-a100/QUEUE.md · read-only · you start an item by telling the A100 agent.</p><a class="btn link" href="https://github.com/Silicon-Melter/ad-train-a100/blob/main/QUEUE.md" target="_blank" rel="noopener">Open QUEUE.md</a></div>
       <div id="queue"></div>
@@ -253,6 +258,7 @@ button.status:hover { border-color: currentColor; }
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="board-core.js"></script>
+<script src="plans.js"></script>
 <script>
 (function () {
   const { MIN, HR, DAY, store, readJson, ms, ago, sessionUrl, b64decode } = BoardCore;
@@ -600,6 +606,28 @@ button.status:hover { border-color: currentColor; }
       "</div>";
   }
 
+  // ---- plans (web/plans.js) -----------------------------------------------------------------------------------------
+  // Every plan the PCs report. The section is redrawn only when its HTML changes, so an open report or a half-given OK
+  // survives the page's regular refresh.
+  let plansHtml = null;
+  function renderPlans() {
+    const plans = [];
+    Object.values(S.states).forEach((st) => { if (st && Array.isArray(st.plans)) plans.push(...st.plans); });
+    $("plans-sec").hidden = !plans.length;
+    const html = Plans.strip(plans) + "\u0000" + Plans.render(plans);
+    if (html === plansHtml) return;
+    plansHtml = html;
+    $("plan-strip").innerHTML = Plans.strip(plans);
+    $("plans").innerHTML = Plans.render(plans);
+  }
+  document.head.appendChild(Object.assign(document.createElement("style"), { textContent: Plans.css }));
+  // The OK for a plan is a go for its runner's board job: saved like every other call, picked up by board-plan.
+  Plans.bind($("plans"), async ({ plan, job }) => {
+    if (!job) throw new Error("this plan was not started through the board; on its PC run: board-plan ok " + plan);
+    await saveControl((d) => { (d.decisions = d.decisions || {})[job] = { verdict: "go", at: nowIso(), plan }; }, "OK for plan " + plan);
+    return "OK sent. The PC picks it up within about 10 s.";
+  });
+
   function render() {
     const connected = !!GH.session.token;
     $("setup").hidden = connected || S.status === "signing-in";
@@ -619,6 +647,7 @@ button.status:hover { border-color: currentColor; }
     $("protocol-text").textContent = S.protocol == null ? "Loading…" : S.protocol || "The protocol file is missing.";
     if (!connected || !S.control) return;
 
+    renderPlans();
     const live = S.jobs.filter((j) => !ended(j));
     const calls = S.jobs.filter(needsCall).sort((a, b) => ms(a.created) - ms(b.created));
     const trouble = S.jobs.filter(needsLook);
