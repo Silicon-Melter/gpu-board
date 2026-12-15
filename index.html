@@ -196,6 +196,7 @@ button.status:hover { border-color: currentColor; }
     <div class="controls">
       <div class="seg" role="group" aria-label="Page">
         <button type="button" data-tab="board" aria-pressed="true">Board</button>
+        <button type="button" data-tab="projects" aria-pressed="false">Projects</button>
         <button type="button" data-tab="protocol" aria-pressed="false">Agent protocol</button>
         <a href="office.html">Agent office</a>
       </div>
@@ -249,6 +250,11 @@ button.status:hover { border-color: currentColor; }
     <div class="lanes" id="lanes"></div>
   </section>
 
+  <section id="projects" class="pj" hidden>
+    <div class="sec-head"><h2>Projects</h2><p>Every project, how far it is, and the agent work going on inside it.</p></div>
+    <div id="projects-body"></div>
+  </section>
+
   <section id="protocol" class="protocol" hidden>
     <div class="sec-head"><h2>Agent protocol</h2><p>The gpu-board skill in the agent-board plugin, which every agent follows.</p></div>
     <div class="card"><div class="ptext" id="protocol-text">Loading…</div></div>
@@ -259,6 +265,7 @@ button.status:hover { border-color: currentColor; }
 
 <script src="board-core.js"></script>
 <script src="plans.js"></script>
+<script src="projects.js"></script>
 <script>
 (function () {
   const { MIN, HR, DAY, store, readJson, ms, ago, sessionUrl, b64decode } = BoardCore;
@@ -414,6 +421,7 @@ button.status:hover { border-color: currentColor; }
       }
       collectJobs();
       if (!S.protocol) { const p = await readFile("plugins/gpu-board/skills/gpu-board/SKILL.md", "main"); S.protocol = p ? p.text.replace(/^---[\s\S]*?---\s*/, "") : ""; }
+      if (polls % 6 === 0) await loadRoadmap();
       if (polls++ % 6 === 0) await loadQueue();
       S.status = "ready"; S.error = "";
     } catch (e) {
@@ -620,13 +628,29 @@ button.status:hover { border-color: currentColor; }
     $("plan-strip").innerHTML = Plans.strip(plans);
     $("plans").innerHTML = Plans.render(plans);
   }
-  document.head.appendChild(Object.assign(document.createElement("style"), { textContent: Plans.css }));
+  // The Projects tab: the hand-kept roadmap (roadmap.json on branch `roadmap`, read every 6th poll) with the same plans.
+  let projectsHtml = null;
+  function renderProjects() {
+    const plans = [];
+    Object.values(S.states).forEach((st) => { if (st && Array.isArray(st.plans)) plans.push(...st.plans); });
+    const html = Projects.render(S.roadmap, plans);
+    if (html === projectsHtml) return;
+    projectsHtml = html;
+    $("projects-body").innerHTML = html;
+  }
+  async function loadRoadmap() {
+    try { const f = await readFile("roadmap.json", "roadmap"); S.roadmap = f ? JSON.parse(f.text) : null; }
+    catch (e) { if (e.auth) throw e; }                                  // a missing or broken roadmap never stops the board
+  }
+  document.head.appendChild(Object.assign(document.createElement("style"), { textContent: Plans.css + Projects.css }));
   // The OK for a plan is a go for its runner's board job: saved like every other call, picked up by board-plan.
-  Plans.bind($("plans"), async ({ plan, job }) => {
+  const sendOk = async ({ plan, job }) => {
     if (!job) throw new Error("this plan was not started through the board; on its PC run: board-plan ok " + plan);
     await saveControl((d) => { (d.decisions = d.decisions || {})[job] = { verdict: "go", at: nowIso(), plan }; }, "OK for plan " + plan);
     return "OK sent. The PC picks it up within about 10 s.";
-  });
+  };
+  Plans.bind($("plans"), sendOk);
+  Plans.bind($("projects-body"), sendOk);
 
   function render() {
     const connected = !!GH.session.token;
@@ -634,6 +658,7 @@ button.status:hover { border-color: currentColor; }
     $("signin-box").hidden = !(SIGNIN.clientId && SIGNIN.worker);
     $("signin-off").hidden = !$("signin-box").hidden;
     $("board").hidden = !connected || S.tab !== "board";
+    $("projects").hidden = !connected || S.tab !== "projects";
     $("protocol").hidden = !connected || S.tab !== "protocol";
     $("forget").hidden = !connected;
     document.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
@@ -648,6 +673,7 @@ button.status:hover { border-color: currentColor; }
     if (!connected || !S.control) return;
 
     renderPlans();
+    renderProjects();
     const live = S.jobs.filter((j) => !ended(j));
     const calls = S.jobs.filter(needsCall).sort((a, b) => ms(a.created) - ms(b.created));
     const trouble = S.jobs.filter(needsLook);
