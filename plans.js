@@ -14,8 +14,9 @@
                   running: ["Running", "run", "▶", 2], done: ["Finished", "go", "✓", 3], aborted: ["Aborted", "hold", "–", 4] };
   const STEP = { pending: ["not started", ""], running: ["running", "▶"], done: ["done", "✓"], failed: ["failed", "✗"],
                  needs_review: ["being reviewed", "…"], question: ["has a question", "?"] };
-  const SHORT = { tests: "Tests", coder: "Code", review: "Review" };
-  const LONG = { tests: "Tests, written by a separate worker", coder: "Code", review: "Lead's review and report", cmd: "Command" };
+  const SHORT = { tests: "Tests", coder: "Code", review: "Review", "cross-review": "2nd opinion" };
+  const LONG = { tests: "Tests, written by a separate worker", coder: "Code", review: "Lead's review and report", cmd: "Command",
+                 "cross-review": "Second opinion from another model family" };
   const secs = (n) => (n == null ? "" : n < 90 ? `${n} s` : `${Math.round(n / 60)} min`);
   const last = (step) => (step.tries || [])[(step.tries || []).length - 1] || {};
   const safeUrl = (u) => (u && /^https:\/\//.test(u) ? u : "");
@@ -73,6 +74,23 @@
         <span class="pl-alt">or run <code>board-plan ok ${esc(st.plan)}</code></span></div>`;
     if (g === "merge") return `<div class="pl-act"><a class="pl-btn" href="${esc(safeUrl(st.pr_url))}" target="_blank" rel="noopener">Open the pull request</a></div>`;
     return "";
+  }
+
+  // The owner's own controls, inside the fold so they are never pressed by accident: Stop for any plan that has not
+  // ended, and Send back with a note when a step waits for a decision. Both ask once more before they send.
+  function control(st, g) {
+    if (g === "merge" || g === "done" || g === "aborted" || !st.job) return "";
+    const wait = st.status === "needs_lead" && (st.steps || []).find((x) => ["needs_review", "failed", "question"].includes(x.status));
+    const back = wait ? `<button type="button" class="pl-btn pl-btn-2" data-pl-act="back-ask">Send it back with a note</button>
+        <span class="pl-back" hidden><label>What should change? <textarea rows="2" maxlength="500"></textarea></label>
+          <button type="button" class="pl-btn" data-pl-act="back">Send back</button>
+          <button type="button" class="pl-btn pl-btn-2" data-pl-act="call-cancel">Cancel</button></span>` : "";
+    return `<h4 class="pl-sec">Your controls</h4>
+      <div class="pl-act pl-ctl" data-pl-call="${esc(st.plan)}" data-job="${esc(st.job)}" data-step="${esc(wait ? wait.id : "")}">${back}
+        <button type="button" class="pl-btn pl-btn-2" data-pl-act="stop-ask">Stop this plan</button>
+        <span class="pl-stop" hidden>Stop it for good? Nothing gets merged. <button type="button" class="pl-btn pl-btn-warn" data-pl-act="stop">Yes, stop it</button>
+          <button type="button" class="pl-btn pl-btn-2" data-pl-act="call-cancel">Cancel</button></span>
+        <span class="pl-sent" role="status"></span></div>`;
   }
 
   // The lead's proposal and report are plain text with headings in capitals, "- " lists and "|" tables.
@@ -140,7 +158,7 @@
       <p class="pl-say">${esc(say(st, g))}</p>
       <ol class="pl-line" aria-label="Stages">${steps.map(stage).join("")}</ol>
       ${action(st, g)}
-      <details class="pl-more"><summary>${esc(more)}</summary>${parts.join("")}</details>
+      <details class="pl-more"><summary>${esc(more)}</summary>${parts.join("")}${control(st, g)}</details>
     </article>`;
   }
 
@@ -166,7 +184,32 @@
       <h2>${badge(name)}<span>${esc(name)}</span><small>${items.length} ${items.length === 1 ? "plan" : "plans"}</small></h2>
       ${items.map(planCard).join("")}</section>`).join("");
   }
-  function bind(root, sendOk) {
+  function bindCalls(root, sendCall) {
+    root.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pl-act]"), box = b && b.closest("[data-pl-call]");
+      if (!box) return;
+      const q = (sel) => box.querySelector(sel), sent = q(".pl-sent"), act = b.dataset.plAct;
+      const asks = [...box.querySelectorAll('[data-pl-act="back-ask"], [data-pl-act="stop-ask"]')];
+      const open = (el) => { asks.forEach((x) => { x.hidden = true; }); el.hidden = false; sent.textContent = ""; };
+      const close = () => { [q(".pl-back"), q(".pl-stop")].forEach((x) => { if (x) x.hidden = true; }); asks.forEach((x) => { x.hidden = false; }); };
+      const send = (call, doing, done) => {
+        close(); sent.textContent = doing;
+        Promise.resolve().then(() => sendCall({ plan: box.dataset.plCall, job: box.dataset.job, ...call }))
+          .then((msg) => { sent.textContent = msg || done; }, (err) => { sent.textContent = "Could not send it: " + ((err && err.message) || err); });
+      };
+      if (act === "back-ask") { open(q(".pl-back")); q("textarea").focus(); }
+      else if (act === "stop-ask") { open(q(".pl-stop")); q('[data-pl-act="stop"]').focus(); }
+      else if (act === "call-cancel") close();
+      else if (act === "stop") send({ verdict: "abort" }, "Stopping…", "Stop sent. The plan ends within a few seconds.");
+      else if (act === "back") {
+        const note = q("textarea").value.trim();
+        if (!note) { sent.textContent = "Write what should change first."; q("textarea").focus(); return; }
+        send({ verdict: "redo", step: box.dataset.step, note }, "Sending it back…", "Sent back. The worker tries again with your note.");
+      }
+    });
+  }
+  function bind(root, sendOk, sendCall) {
+    if (sendCall) bindCalls(root, sendCall);
     root.addEventListener("click", (e) => {
       const b = e.target.closest("[data-pl-act]"), box = b && b.closest("[data-pl-ok]");
       if (!box) return;
@@ -228,6 +271,11 @@
   .pl-btn { border: 0; font: inherit; font-weight: 700; cursor: pointer; }
   .pl-btn:hover { filter: brightness(1.1); }
   .pl-btn-2 { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
+  .pl-btn-warn { background: var(--bad, #b42318); color: var(--surface, #fff); }
+  .pl-ctl { margin-top: 4px; } .pl-stop, .pl-back { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; font-weight: 600; }
+  .pl-stop[hidden], .pl-back[hidden], .pl-ctl .pl-btn[hidden] { display: none; }
+  .pl-back label { display: grid; gap: 4px; flex: 1 1 260px; } .pl-back textarea { font: inherit; font-weight: 400; padding: 8px; border-radius: 8px;
+    border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); min-height: 44px; }
   .pl-plan [hidden] { display: none; }
   .pl-confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 600; }
   .pl-sent:not(:empty) { font-weight: 600; } .pl-alt { color: var(--muted); font-size: 13.5px; margin-left: auto; }

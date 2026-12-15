@@ -624,6 +624,7 @@ button.status:hover { border-color: currentColor; }
     $("plans-sec").hidden = !plans.length;
     const html = Plans.strip(plans) + "\u0000" + Plans.render(plans);
     if (html === plansHtml) return;
+    if ((document.activeElement || {}).tagName === "TEXTAREA" && $("plans").contains(document.activeElement)) return;   // a note is being typed
     plansHtml = html;
     $("plan-strip").innerHTML = Plans.strip(plans);
     $("plans").innerHTML = Plans.render(plans);
@@ -649,8 +650,15 @@ button.status:hover { border-color: currentColor; }
     await saveControl((d) => { (d.decisions = d.decisions || {})[job] = { verdict: "go", at: nowIso(), plan }; }, "OK for plan " + plan);
     return "OK sent. The PC picks it up within about 10 s.";
   };
-  Plans.bind($("plans"), sendOk);
-  Plans.bind($("projects-body"), sendOk);
+  // Stop and Send back are the owner's calls on a plan: saved under plan_calls for the runner's board job.
+  const sendCall = async ({ plan, job, verdict, step, note }) => {
+    if (!job) throw new Error("this plan was not started through the board");
+    await saveControl((d) => { (d.plan_calls = d.plan_calls || {})[job] = { verdict, step: step || "", note: note || "", at: nowIso(), plan }; },
+                      (verdict === "abort" ? "Stop plan " : "Send back plan ") + plan);
+    return verdict === "abort" ? "Stop sent. The PC picks it up within about 10 s." : "Sent back. The PC picks it up within about 10 s.";
+  };
+  Plans.bind($("plans"), sendOk, sendCall);
+  Plans.bind($("projects-body"), sendOk, sendCall);
 
   function render() {
     const connected = !!GH.session.token;
