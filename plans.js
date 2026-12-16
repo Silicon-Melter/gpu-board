@@ -325,7 +325,7 @@
   // machine's card. Each item has a mark and a word, and a problem carries what to do about it.
   function workers(w) {
     if (!w || typeof w !== "object") return "";
-    const NAME = { claude: "Claude", codex: "Codex", docker: "Docker" };
+    const NAME = { claude: "Claude", codex: "Codex", docker: "Docker", github: "GitHub sign-in" };
     const items = Object.keys(NAME).filter((k) => w[k] && typeof w[k] === "object").map((k) => {
       const ok = !!w[k].ok;
       return `<span class="pl-wk ${ok ? "pl-ok" : "pl-no"}" title="${esc(w[k].note || "")}"><i aria-hidden="true">${ok ? "✓" : "✗"}</i> ${NAME[k]}${ok ? "" : `: ${esc(w[k].note || "not working")}`}</span>`;
